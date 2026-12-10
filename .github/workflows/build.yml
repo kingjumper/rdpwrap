@@ -1,0 +1,63 @@
+name: Build source artifacts
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate maintained configuration and catalog
+        shell: powershell
+        run: |
+          python tools/build_ini.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'INI validation failed.' }
+          python tools/build_catalog.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'Catalog validation failed.' }
+      - name: Build x86/x64 wrapper and verify repeatability
+        shell: powershell
+        run: .\scripts\Build-Wrapper.ps1 -Architecture all -VerifyReproducible
+      - name: Build symbol-assisted offset generator from pinned source
+        shell: powershell
+        run: .\scripts\Build-OffsetFinder.ps1
+      - name: Assemble artifacts with hashes and provenance
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $pwd 'build-out\package'
+          if (Test-Path -LiteralPath $package) { throw 'Package directory already exists.' }
+          [IO.Directory]::CreateDirectory($package) | Out-Null
+          foreach ($name in @('LICENSE','README.md','BUILDING.md','rdpwrap.ini','catalog.json')) {
+            Copy-Item -LiteralPath $name -Destination $package
+          }
+          Copy-Item -LiteralPath scripts -Destination $package -Recurse
+          Copy-Item -LiteralPath patches -Destination $package -Recurse
+          Copy-Item -LiteralPath docs -Destination $package -Recurse
+          Copy-Item -LiteralPath 'build-out\generator' -Destination (Join-Path $package 'generator') -Recurse
+          foreach ($arch in @('x86','x64')) {
+            $destination = Join-Path $package ("wrapper\" + $arch)
+            [IO.Directory]::CreateDirectory($destination) | Out-Null
+            foreach ($name in @('rdpwrap.dll','manifest.json','LICENSE','SOURCE.md')) {
+              Copy-Item -LiteralPath (Join-Path "build-out\wrapper\msvc\$arch" $name) -Destination $destination
+            }
+          }
+          $files = @(Get-ChildItem -LiteralPath $package -Recurse -File | Sort-Object FullName | ForEach-Object {
+            @{ path=$_.FullName.Substring($package.Length + 1).Replace('\','/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+          })
+          @{ schema_version=1; commit=$env:GITHUB_SHA; runtime_rdp_tested=$false; files=$files } |
+            ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $package 'build-manifest.json') -Encoding UTF8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rdpwrapper-source-build-${{ github.sha }}
+          path: build-out/package/
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,39 @@
+name: Nueva version de termsrv.dll
+description: Registrar una version que falta o una prueba de compatibilidad.
+title: "[Compatibilidad] termsrv.dll VERSION ARQUITECTURA"
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version numerica exacta de termsrv.dll
+      description: Los cuatro componentes de la DLL, no solo la compilacion de winver.
+      placeholder: 10.0.19041.7940
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Arquitectura de la DLL
+      options:
+        - x64
+        - x86
+        - ARM64
+    validations:
+      required: true
+  - type: input
+    id: hash
+    attributes:
+      label: SHA-256 de termsrv.dll
+      description: Ejecuta Get-FileHash "$env:SystemRoot\System32\termsrv.dll" -Algorithm SHA256.
+  - type: textarea
+    id: source
+    attributes:
+      label: Fuente de los offsets, si existe
+      description: Enlace al comentario, commit o resultado de generacion. No publiques credenciales ni datos de conexion.
+  - type: textarea
+    id: result
+    attributes:
+      label: Resultado de las pruebas
+      description: Indica estado de RDPConf, conexion RDP real y sesiones simultaneas. Diferencia pruebas realizadas de pendientes.
+    validations:
+      required: true

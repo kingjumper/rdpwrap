@@ -1,0 +1,9 @@
+{
+  "repository": "llccd/RDPWrapOffsetFinder",
+  "commit": "47b624bf0d2b6e13573e50152b0398eca9fac4ed",
+  "source": "https://github.com/llccd/RDPWrapOffsetFinder/tree/47b624bf0d2b6e13573e50152b0398eca9fac4ed",
+  "license": "MIT",
+  "mode": "symbols-only",
+  "zydis_commit": "938b5158fd7db5043f88285b23470c8b3b02108a",
+  "notes": "Only symbol-assisted source is included. No _nosymbol program is built or used. The wrapper rejects ERROR output even when the generator exits zero. Fork modification: explicit documented wide-output function-pointer signature for SymFindFileInPathW to work around a MinGW header declaration error; analysis algorithms are unchanged."
+}

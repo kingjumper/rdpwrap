@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.21)
+project(RDPWrapOffsetFinderPinned LANGUAGES C CXX)
+if(NOT WIN32 OR NOT MSVC)
+  message(FATAL_ERROR "Use the MSVC Windows x64 toolchain for the symbol-assisted generator.")
+endif()
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "The maintained generator package is x64 only.")
+endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+include(FetchContent)
+set(ZYDIS_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
+set(ZYDIS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(ZYDIS_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(zydis
+  GIT_REPOSITORY https://github.com/zyantific/zydis.git
+  GIT_TAG 938b5158fd7db5043f88285b23470c8b3b02108a
+  GIT_SUBMODULES_RECURSE TRUE)
+FetchContent_MakeAvailable(zydis)
+add_executable(RDPWrapOffsetFinder RDPWrapOffsetFinder.cpp Patch.cpp PatchARM64.cpp)
+target_compile_features(RDPWrapOffsetFinder PRIVATE cxx_std_11)
+target_compile_definitions(RDPWrapOffsetFinder PRIVATE MEMSET_DIRECT UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(RDPWrapOffsetFinder PRIVATE Zydis dbghelp shell32)

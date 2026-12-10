@@ -1,0 +1,52 @@
+name: Validate INI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test merge and validation behavior
+        run: python -m unittest discover -s tests -v
+      - name: Check generated file matches pinned inputs
+        run: |
+          python tools/build_ini.py --check
+          python tools/build_catalog.py --check
+
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check generated configuration
+        shell: powershell
+        run: |
+          python tools/build_ini.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'INI validation failed.' }
+          python tools/build_catalog.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'Catalog validation failed.' }
+      - name: Build package and simulate service recovery
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\scripts\Build-Package.ps1 -TermsrvVersion 10.0.19041.7940
+          $packages = @(Get-ChildItem -LiteralPath .\dist -Directory)
+          if ($packages.Count -ne 1) { throw 'Expected exactly one built package.' }
+          & .\tests\powershell\Test-SimulatedSwap.ps1 -PackagePath $packages[0].FullName
+          & .\tests\powershell\Test-WindowsTaskObjects.ps1
+          & .\tests\powershell\Test-PeArchitecture.ps1
+          & .\tests\powershell\Test-AutoDetection.ps1
+          & .\tests\powershell\Test-CandidateGeneration.ps1
+          & .\tests\powershell\Test-Maintenance.ps1

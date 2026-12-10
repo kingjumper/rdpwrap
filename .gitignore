@@ -5,3 +5,13 @@
 # Delphi history and backups
 __history/
 *.~*
+
+# Local maintenance/build output
+__pycache__/
+*.pyc
+dist/
+build-out/
+build/
+generator/
+upstream/candidates/
+*.log

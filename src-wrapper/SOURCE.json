@@ -1,0 +1,15 @@
+{
+  "repository": "stascorp/rdpwrap",
+  "commit": "a5c64a43319e4e375b391ad42c41504bcb349b4a",
+  "directory": "src-x86-x64-Fusix",
+  "license": "Apache-2.0",
+  "original_sha256": {
+    "RDPWrap.cpp": "aaf7e238a5c0bb2a7956e2fdca9b534f227f7b737641962fb0ed965390ace4c6",
+    "IniFile.cpp": "99fed293ae32b2297174e7d4d89622266af199d0d36194e03dec32a2398a5d01",
+    "IniFile.h": "926b5c1d69b8c86dd72c0970a75e6261ddfa7ee44bac2064cbe070dd87740eb8",
+    "dllmain.cpp": "a40fbeb697cff4fcb46995fed1f19ac83f4bc92665ace5b6a31b866a85427d45",
+    "stdafx.cpp": "eff64e0858badf959cbff1c3c47c10bd991391653aaaec8ef56f5b5576ceabdb",
+    "stdafx.h": "f34407abb178881eccd4407b042a32c513973df3e9094d19b56d34e2636d0857",
+    "targetver.h": "58faf59a954c502d26eba48e149f53820c1004eb1f3496c07374bb1c822a56e4"
+  }
+}

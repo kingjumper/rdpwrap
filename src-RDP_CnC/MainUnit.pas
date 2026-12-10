@@ -629,12 +629,21 @@ begin
 end;
 
 procedure TMainForm.bUpdateINIClick(Sender: TObject);
+var
+  Launcher: String;
 begin
-  if not FileExists('C:\Program Files\RDP Wrapper\RDPWInst.exe') then
-    ShowMessage('RDPWInst.exe not found')
-  else
-    ExecWait('C:\Program Files\RDP Wrapper\RDPWInst.exe -w');
-    RestartThisApp;
+  // Modified by kingjumper fork: the updater detects the DLL and schedules
+  // its own service restart/recovery independently of this RDP session.
+  Launcher := ExtractFilePath(Application.ExeName) + 'scripts\ACTUALIZAR-AUTOMATICAMENTE.cmd';
+  if not FileExists(Launcher) then
+    Launcher := ExtractFilePath(Application.ExeName) + 'ACTUALIZAR-AUTOMATICAMENTE.cmd';
+  if not FileExists(Launcher) then begin
+    ShowMessage('Automatic updater not found. Extract the complete fork package first.');
+    Exit;
+  end;
+  if NativeInt(ShellExecute(Handle, 'runas', PChar(Launcher), nil,
+    PChar(ExtractFilePath(Launcher)), SW_SHOWNORMAL)) <= 32 then
+    ShowMessage('The automatic updater could not be started.');
 end;
 
 procedure TMainForm.bLicenseClick(Sender: TObject);

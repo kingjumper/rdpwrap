@@ -669,7 +669,8 @@ end;
 
 function GitINIFile(var Content: String; INI_source: String): Boolean;
 const
-  DEFAULT_URL = 'https://raw.githubusercontent.com/sebaxakerhtc/rdpwrap.ini/master/rdpwrap.ini';
+  // Modified by kingjumper fork: configurations are maintained in this repository.
+  DEFAULT_URL = 'https://raw.githubusercontent.com/kingjumper/rdpwrap/MOD/rdpwrap.ini';
 var
   NetHandle: HINTERNET;
   UrlHandle: HINTERNET;
