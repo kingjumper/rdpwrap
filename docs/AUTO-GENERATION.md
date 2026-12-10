@@ -23,6 +23,8 @@ Requiere CMake, Visual Studio 2022 con C++ y Windows SDK con **Debugging Tools f
 
 La configuracion y el candidato nunca se marcan automaticamente como probados por la presencia de un archivo o un puerto abierto.
 
+La compilacion del fork usa salida estandar sin buffer: el codigo original termina con `ExitProcess`, que puede descartar la salida de `printf` cuando se redirige a una tuberia. Esto permite capturar el INI completo en tareas sin una consola visible; una salida vacia sigue siendo un fallo de validacion.
+
 ## Procedencia
 
 - [llccd/RDPWrapOffsetFinder, commit 47b624b](https://github.com/llccd/RDPWrapOffsetFinder/tree/47b624bf0d2b6e13573e50152b0398eca9fac4ed), licencia MIT incluida en `src-offsetfinder/LICENSE`.

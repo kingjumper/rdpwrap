@@ -5,5 +5,5 @@
   "license": "MIT",
   "mode": "symbols-only",
   "zydis_commit": "938b5158fd7db5043f88285b23470c8b3b02108a",
-  "notes": "Only symbol-assisted source is included. No _nosymbol program is built or used. The wrapper rejects ERROR output even when the generator exits zero. Fork modification: explicit documented wide-output function-pointer signature for SymFindFileInPathW to work around a MinGW header declaration error; analysis algorithms are unchanged."
+  "notes": "Only symbol-assisted source is included. No _nosymbol program is built or used. The wrapper rejects ERROR output even when the generator exits zero. Fork modifications: explicit shellapi include; documented wide-output function-pointer signature for SymFindFileInPathW to work around a MinGW header declaration error; unbuffered stdout because upstream ExitProcess bypasses CRT flushing under redirection. Analysis algorithms are unchanged."
 }

@@ -53,6 +53,9 @@ bool SLPolicyCP(ZydisDecoder* decoder, size_t RVA, size_t base) {
 
 int main()
 {
+    // Fork: ExitProcess bypasses CRT stream flushing. Keep redirected INI output
+    // unbuffered so scheduled/headless callers receive the complete candidate.
+    setvbuf(stdout, NULL, _IONBF, 0);
     auto hProcess = GetCurrentProcess();
     WCHAR szTermsrv[MAX_PATH + 1];
     SymSetOptions(SYMOPT_DEBUG | SYMOPT_PUBLICS_ONLY);

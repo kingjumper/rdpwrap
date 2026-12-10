@@ -74,8 +74,10 @@ La fuente del generador también se compiló localmente con la herramienta
 portátil Zig como comprobación de compilación/enlace. Ese ejecutable de prueba
 por sí solo no constituye un paquete listo: en el equipo de desarrollo no
 estaba el par del SDK `dbghelp.dll`/`symsrv.dll`, y no se ejecutó una generación
-real contra `termsrv.dll`. La ruta MSVC y el paquete completo se verificarán al
-ejecutar el workflow de GitHub.
+real contra `termsrv.dll` en esa primera comprobación. La ruta MSVC y el paquete
+completo con las DLL del SDK ya pasaron en
+[GitHub Actions](https://github.com/kingjumper/rdpwrap/actions/runs/48468675620).
+El estado de las pruebas funcionales está en [docs/VALIDATION.md](docs/VALIDATION.md).
 
 Compilar el generador no demuestra que pueda encontrar todos los offsets de
 una actualización futura. Si Microsoft aún no publica los símbolos o cambia
