@@ -41,6 +41,12 @@ considerar cualquiera de esas configuraciones como probada.
 
 ## Pendiente
 
+La entrada `10.0.20348.6016 x64` de Windows Server 2022 se incorporo desde
+el [aporte comunitario](https://github.com/stascorp/rdpwrap/issues/4585#issuecomment-7554783087).
+Se comprueban estructura, referencias PatchCodes y la inclusion en el catalogo
+con estado `candidate`, `tested=false`. No se dispone de una prueba propia de
+acceso RDP o multisesion para esa DLL.
+
 - Probar autenticacion RDP y sesiones simultaneas con la configuracion o DLL compilada en una maquina de prueba recuperable.
 - Compilar la interfaz/instalador Delphi si se dispone de RAD Studio y reconstruir sus recursos embebidos antes de distribuirlos como nuevas compilaciones.
 

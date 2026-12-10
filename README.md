@@ -54,7 +54,10 @@ Una salida valida estructuralmente no prueba autenticacion ni varias sesiones si
 
 Si Microsoft no publica simbolos suficientes o cambia la implementacion de forma incompatible con el generador, el intento se detiene y conserva el diagnostico. No se garantiza compatibilidad con todas las futuras builds. Consulta [el flujo de generacion](docs/AUTO-GENERATION.md).
 
-La entrada propia inicial `10.0.19041.7940 x64` procede de [un aporte comunitario](https://github.com/stascorp/rdpwrap/issues/4584#issuecomment-7544242892) y sigue marcada como candidata hasta registrar una prueba real.
+Las entradas propias siguen marcadas como candidatas hasta registrar una prueba real:
+
+- `10.0.19041.7940 x64`: [aporte comunitario](https://github.com/stascorp/rdpwrap/issues/4584#issuecomment-7544242892).
+- `10.0.20348.6016 x64` (Windows Server 2022): [aporte de TheCodingCarson](https://github.com/stascorp/rdpwrap/issues/4585#issuecomment-7554783087). El catalogo permite seleccionarla directamente, sin generar offsets cuando la version de la DLL coincide.
 
 ## Desarrollo y compilaciones
 

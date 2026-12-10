@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "version": "10.0.20348.6016",
+  "architecture": "x64",
+  "status": "candidate",
+  "tested": false,
+  "source": "https://github.com/stascorp/rdpwrap/issues/4585#issuecomment-7554783087",
+  "author": "TheCodingCarson",
+  "published": "2026-12-09",
+  "termsrv_sha256": null,
+  "validation": "Structural checks only. The community author reports success; independent RDP authentication and concurrent-session tests have not been recorded."
+}

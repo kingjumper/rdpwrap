@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "ini_file": "rdpwrap.ini",
-  "ini_sha256": "360959248D109D9679F7AEBE44D473EC156697EEA8AB9CE98FB8F2BAD60E7917",
+  "ini_sha256": "4370ADA211AE2999AC17AEC73141FAF8590F18D07CC873EFF33C11D30398EAD2",
   "entries": [
     {
       "version": "6.0.6000.16386",
@@ -4006,6 +4006,13 @@
       "status": "upstream-unverified",
       "tested": false,
       "source": "https://github.com/sebaxakerhtc/rdpwrap.ini/blob/314105a95bd2458c05863952414b9ba0661a7dc1/rdpwrap.ini"
+    },
+    {
+      "version": "10.0.20348.6016",
+      "architecture": "x64",
+      "status": "candidate",
+      "tested": false,
+      "source": "https://github.com/stascorp/rdpwrap/issues/4585#issuecomment-7554783087"
     },
     {
       "version": "10.0.21277.1000",
