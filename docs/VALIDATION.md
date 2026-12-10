@@ -4,7 +4,7 @@
 
 - 24 pruebas Python: combinacion del INI, conflictos, metadatos, catalogo y sincronizacion sin adopcion.
 - 16 casos de autodeteccion en Windows PowerShell 5.1.
-- 15 casos de validacion de candidatos generados.
+- 16 casos de validacion de candidatos generados, incluida salida vacia con codigo de proceso cero.
 - 8 casos de cambio/restauracion con servicios y tareas simulados.
 - 5 casos del mantenimiento al arrancar, con registro/servicios simulados.
 - Encabezados PE, distincion AMD64/ARM64 y rechazo de archivo truncado.

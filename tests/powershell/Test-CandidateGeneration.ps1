@@ -51,6 +51,7 @@ Assert-CandidateTest ($merged.Contains('; preserve this comment')) 'Preserve ori
 $script:CandidateTestCount++
 Expect-CandidateFailure { Merge-RdpGeneratedCandidate $base ($candidate + "`nERROR: SingleUserPatch not found") '10.0.19041.7940' 0x200000 } 'Exit-zero ERROR output must fail'
 Expect-CandidateFailure { Merge-RdpGeneratedCandidate $base 'Symbol not found' '10.0.19041.7940' 0x200000 } 'Missing symbols must fail'
+Expect-CandidateFailure { Merge-RdpGeneratedCandidate $base '' '10.0.19041.7940' 0x200000 } 'Empty redirected output must fail even after an exit-zero process'
 Expect-CandidateFailure { Merge-RdpGeneratedCandidate $base ($candidate.Replace('7940','7811')) '10.0.19041.7940' 0x200000 } 'Different DLL version must fail'
 Expect-CandidateFailure { Merge-RdpGeneratedCandidate $base ($candidate.Replace('.x64','.x86')) '10.0.19041.7940' 0x200000 } 'Wrong architecture must fail'
 Expect-CandidateFailure { Merge-RdpGeneratedCandidate $base ($candidate.Replace('LocalOnlyOffset.x64=93051','LocalOnlyOffset.x64=FFFFFF')) '10.0.19041.7940' 0x200000 } 'Offset outside image must fail'
