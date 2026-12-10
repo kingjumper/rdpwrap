@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "ini_file": "rdpwrap.ini",
-  "ini_sha256": "4370ADA211AE2999AC17AEC73141FAF8590F18D07CC873EFF33C11D30398EAD2",
+  "ini_sha256": "11D47892D954B2F85E89A5E0BC513F9F76A931C1120FCADB6F6454B9629EB1EF",
   "entries": [
     {
       "version": "6.0.6000.16386",

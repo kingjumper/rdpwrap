@@ -2,7 +2,8 @@
 """Build the INI from a pinned baseline and reviewed, explicit overlays.
 
 Only configuration files are read/written. This tool never touches a service.
-Input comments/order are preserved; line endings are normalized to LF.
+Input comments/order are preserved; internal line endings are normalized to LF.
+The published INI uses UTF-8 without BOM and CRLF for legacy wrapper compatibility.
 """
 from __future__ import annotations
 
@@ -182,9 +183,9 @@ def build(root: Path = ROOT, baseline: str | None = None) -> str:
     return result
 
 
-def atomic_write(path: Path, text: str) -> None:
+def atomic_write(path: Path, text: str, *, newline: str = "\n") -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(text, encoding="utf-8", newline="\n")
+    temporary.write_text(text, encoding="utf-8", newline=newline)
     temporary.replace(path)
 
 
@@ -196,11 +197,11 @@ def main() -> int:
         output = build()
         destination = ROOT / "rdpwrap.ini"
         if args.check:
-            if read(destination) != output:
-                raise IniError("rdpwrap.ini differs from generated output; run python tools/build_ini.py")
+            if destination.read_bytes() != output.replace("\n", "\r\n").encode("utf-8"):
+                raise IniError("rdpwrap.ini differs from generated CRLF/UTF-8 output; run python tools/build_ini.py")
             print("OK: generated INI, patch metadata, references, and pinned baseline match")
         else:
-            atomic_write(destination, output)
+            atomic_write(destination, output, newline="\r\n")
             print("Built rdpwrap.ini; candidate offsets still require a real RDP login/multisession test")
     except (IniError, OSError, ValueError, KeyError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

@@ -1,10 +1,13 @@
 """Configuration-only tests. No service, installed file, or network operations."""
 import copy
+import contextlib
+import io
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -25,6 +28,34 @@ class IniTests(unittest.TestCase):
 
     def test_normalizes_line_endings(self):
         self.assertEqual(ini.merge(BASE.replace("\n", "\r\n"), PATCH, META), ini.merge(BASE, PATCH, META))
+
+    def test_cli_check_requires_exact_crlf_bytes_without_bom(self):
+        crlf = BASE.replace("\n", "\r\n").encode("utf-8")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / "rdpwrap.ini"
+            with patch.object(ini, "ROOT", root), patch.object(ini, "build", return_value=BASE), \
+                    patch.object(sys, "argv", ["build_ini.py", "--check"]), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                for label, data, expected_status in (
+                    ("LF", BASE.encode("utf-8"), 1),
+                    ("BOM", b"\xef\xbb\xbf" + crlf, 1),
+                    ("CRLF", crlf, 0),
+                ):
+                    with self.subTest(format=label):
+                        destination.write_bytes(data)
+                        self.assertEqual(ini.read(destination), BASE)
+                        self.assertEqual(ini.main(), expected_status)
+
+    def test_cli_write_emits_crlf_without_bom(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(ini, "ROOT", root), patch.object(ini, "build", return_value=BASE), \
+                    patch.object(sys, "argv", ["build_ini.py"]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ini.main(), 0)
+            self.assertEqual((root / "rdpwrap.ini").read_bytes(), BASE.replace("\n", "\r\n").encode("utf-8"))
+            ini.atomic_write(root / "catalog.json", '{"test": true}\n')
+            self.assertEqual((root / "catalog.json").read_bytes(), b'{"test": true}\n')
 
     def test_duplicate_sections_rejected_even_if_identical(self):
         with self.assertRaisesRegex(ini.IniError, "duplicate section"):

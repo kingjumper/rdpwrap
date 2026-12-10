@@ -18,6 +18,12 @@ El cambio comienza aproximadamente 30 segundos despues del mensaje LISTO. Las co
 
 La ubicacion instalada se obtiene del registro y admite `C:\Program Files\RDP Wrapper`. Esta automatizacion admite DLL **AMD64/x64**. Las compilaciones de DLL x86 se ofrecen por separado; el actualizador no aplica offsets x64 en x86 o ARM64.
 
+El `rdpwrap.ini` publicado usa UTF-8 sin BOM y saltos CRLF para las DLL Wrapper
+heredadas. Conserva esos bytes al copiarlo: un INI con LF puede mostrar
+`Fully supported` en RDPConf aunque el parser de la DLL no cargue los parches.
+Ese indicador reconoce la seccion de version; no comprueba los parches en memoria
+ni las sesiones simultaneas.
+
 Para una comprobacion sin cambios:
 
 ```powershell

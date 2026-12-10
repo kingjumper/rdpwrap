@@ -2,7 +2,7 @@
 
 ## Realizada localmente
 
-- 24 pruebas Python: combinacion del INI, conflictos, metadatos, catalogo y sincronizacion sin adopcion.
+- 26 pruebas Python: combinacion del INI, conflictos, metadatos, catalogo, sincronizacion sin adopcion y formato publicado CRLF sin BOM.
 - 24 casos de autodeteccion, seguridad del INI y normalizacion CRLF en Windows PowerShell 5.1.
 - 13 pruebas nativas del lector INI: formatos, limites, rechazo de entradas invalidas y lectura del INI real, sin cargar la DLL Wrapper.
 - 16 casos de validacion de candidatos generados, incluida salida vacia con codigo de proceso cero.
@@ -15,6 +15,10 @@
 - Compilacion x64 del generador con Zig y las fuentes/dependencias fijadas, sin ejecutarlo.
 
 Las pruebas del actualizador no detuvieron servicios ni registraron tareas reales.
+
+El INI publico y el catalogo se regeneraron para publicar CRLF. La comprobacion
+`build_ini.py --check` compara bytes y rechaza LF o BOM aunque el texto normalizado
+coincida. No se cambiaron los offsets por esta correccion de formato.
 
 ## Compilaciones anteriores verificadas en GitHub Actions
 
