@@ -53,7 +53,7 @@ function Install-RdpAutoMaintenance {
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 5)
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $account -Settings $settings -Description 'Comprueba RDP Wrapper tras arrancar Windows; selecciona configuracion exacta o intenta generar un candidato con simbolos y recuperacion.' | Out-Null
     Write-Host "Mantenimiento instalado. Registro y configuracion: $folder"
-    Write-Host 'Se ejecutara como SYSTEM 2 minutos despues de cada arranque. Si todo esta cubierto y escucha, no reinicia RDP.'
+    Write-Host 'Se ejecutara como SYSTEM 2 minutos despues de cada arranque. Si la version, el formato CRLF sin BOM y el listener son correctos, no reinicia RDP.'
     Write-Host 'Si necesita aplicar un cambio, las sesiones RDP se desconectaran temporalmente.'
     Write-Host 'Para desactivarlo: Disable-ScheduledTask -TaskName RDPWrapper-AutoMaintenance'
     if ($RunNow) { Start-ScheduledTask -TaskName $taskName; Write-Host 'Comprobacion inicial iniciada en segundo plano.' }

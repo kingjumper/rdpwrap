@@ -7,7 +7,7 @@
 - 13 pruebas nativas del lector INI: formatos, limites, rechazo de entradas invalidas y lectura del INI real, sin cargar la DLL Wrapper.
 - 16 casos de validacion de candidatos generados, incluida salida vacia con codigo de proceso cero.
 - 8 casos de cambio/restauracion con servicios y tareas simulados.
-- 5 casos del mantenimiento al arrancar, con registro/servicios simulados.
+- 8 casos del mantenimiento al arrancar, con registro/servicios simulados. Incluyen INI LF, mixto y con BOM para `10.0.20348.6016`, aun con listener disponible, y verifican que CRLF evita otra aplicacion en la siguiente comprobacion.
 - Encabezados PE, distincion AMD64/ARM64 y rechazo de archivo truncado.
 - Construccion de definiciones de tareas SYSTEM y carpetas con ACL protegida, sin registrar las tareas.
 - Comprobacion de solo lectura de la seleccion exacta de una entrada candidata, sin publicar el inventario del equipo de prueba.

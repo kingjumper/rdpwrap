@@ -42,7 +42,7 @@ Agrega `-Apply -GenerateMissing` cuando quieras aplicar el cambio y permitir la 
 
 Ejecuta una vez **`scripts/ACTIVAR-MANTENIMIENTO.cmd` como administrador** para instalar la comprobacion al arrancar Windows. Hace una comprobacion inicial y luego se ejecuta como SYSTEM dos minutos despues de cada arranque.
 
-Si el INI instalado ya contiene la version exacta y el servicio escucha, no reinicia RDP. Si falta soporte o disponibilidad basica, llama al flujo de seleccion/generacion y recuperacion. Dos reintentos separados por cinco minutos cubren fallos transitorios, como falta de red al arrancar.
+Si el INI instalado ya contiene la version exacta, usa UTF-8 sin BOM con CRLF y el servicio escucha, no reinicia RDP. Si encuentra LF, saltos mezclados o BOM, solicita la actualizacion segura aunque aparezca `Fully supported`. El mismo flujo de seleccion/generacion y recuperacion se usa si falta soporte o disponibilidad basica. Dos reintentos separados por cinco minutos cubren fallos transitorios, como falta de red al arrancar.
 
 La tarea es `RDPWrapper-AutoMaintenance`. Su configuracion y registro quedan en `C:\ProgramData\RDPWrapper-Maintenance-<identificador>\`. Para desactivarla:
 
@@ -51,6 +51,10 @@ Disable-ScheduledTask -TaskName RDPWrapper-AutoMaintenance
 ```
 
 Descargar el repositorio no activa esta tarea; la instala el lanzador indicado. El mantenimiento actualiza configuracion, no reemplaza automaticamente las DLL instaladas.
+
+La tarea utiliza una copia local de los scripts en ProgramData. Publicar cambios
+en este repositorio no actualiza esa copia: las instalaciones anteriores necesitan
+actualizar sus scripts para incorporar nuevas comprobaciones de mantenimiento.
 
 ## Que significa generar un candidato
 
