@@ -18,8 +18,8 @@
 #include "IniFile.h"
 #include <stdlib.h>
 
-// Modified in this fork: local stub packing and explicit C service exports.
-// The runtime implementation otherwise comes from the pinned Stas'M C++ source.
+// Fork changes include stub packing, explicit C exports and local-only logging.
+// See SOURCE.md for the complete changes from the pinned Stas'M C++ source.
 
 typedef struct
 {
@@ -68,7 +68,7 @@ FARJMP Old_SLGetWindowsInformationDWORD, Stub_SLGetWindowsInformationDWORD;
 SLGETWINDOWSINFORMATIONDWORD _SLGetWindowsInformationDWORD;
 
 INI_FILE *IniFile;
-wchar_t LogFile[256] = L"\\rdpwrap.txt\0";
+wchar_t LogFile[256] = {};
 HMODULE hTermSrv;
 HMODULE hSLC;
 PLATFORM_DWORD TermSrvBase;
@@ -104,9 +104,17 @@ void INIReadString(INI_FILE *IniFile, char *Sect, char *VariableName, char *Defa
 void WriteToLog(LPSTR Text)
 {
 	DWORD dwBytesOfWritten;
+	if (!LogFile[0]) return;
 
-	HANDLE hFile = CreateFile(LogFile, GENERIC_WRITE, FILE_SHARE_WRITE | FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	HANDLE hFile = CreateFile(LogFile, GENERIC_WRITE, FILE_SHARE_WRITE | FILE_SHARE_READ, NULL, OPEN_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
 	if (hFile == INVALID_HANDLE_VALUE) return;
+	BY_HANDLE_FILE_INFORMATION info = {};
+	if (!GetFileInformationByHandle(hFile, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+	{
+		CloseHandle(hFile);
+		return;
+	}
 
 	SetFilePointer(hFile, 0, 0, FILE_END);
 	WriteFile(hFile, Text, strlen(Text), &dwBytesOfWritten, NULL);
@@ -118,6 +126,26 @@ HMODULE GetCurrentModule()
 	HMODULE hModule = NULL;
 	GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, (LPCWSTR)GetCurrentModule, &hModule);
 	return hModule;
+}
+
+// Resolve only a fixed filename beside this DLL, never a destination from the INI.
+static bool GetModuleSiblingPath(const wchar_t *Name, wchar_t (&Path)[256])
+{
+	wchar_t modulePath[256] = {};
+	DWORD length = GetModuleFileName(GetCurrentModule(), modulePath, 256);
+	if (length == 0 || length >= 256) return false;
+	if (!((modulePath[0] >= L'A' && modulePath[0] <= L'Z') ||
+		(modulePath[0] >= L'a' && modulePath[0] <= L'z')) ||
+		modulePath[1] != L':' || modulePath[2] != L'\\') return false;
+	wchar_t root[] = { modulePath[0], L':', L'\\', L'\0' };
+	if (GetDriveType(root) != DRIVE_FIXED) return false;
+	wchar_t *lastSlash = wcsrchr(modulePath, L'\\');
+	if (!lastSlash) return false;
+	size_t prefix = lastSlash - modulePath + 1;
+	if (prefix + wcslen(Name) >= 256) return false;
+	memcpy(Path, modulePath, prefix * sizeof(wchar_t));
+	wcscpy_s(Path + prefix, 256 - prefix, Name);
+	return true;
 }
 
 /*PLATFORM_DWORD SearchAddressBySignature(char *StartPosition, PLATFORM_DWORD Size, char *Signature, int SignatureSize)
@@ -514,18 +542,9 @@ void Hook()
 	char *Log;
 
 	wchar_t ConfigFile[256] = { 0x00 };
+	if (!GetModuleSiblingPath(L"rdpwrap.ini", ConfigFile)) return;
+	GetModuleSiblingPath(L"rdpwrap.txt", LogFile);
 	WriteToLog("Loading configuration...\r\n");
-
-	GetModuleFileName(GetCurrentModule(), ConfigFile, 255);
-	for (DWORD i = wcslen(ConfigFile); i > 0; i--)
-	{
-		if (ConfigFile[i] == '\\')
-		{
-			memset(&ConfigFile[i + 1], 0x00, ((256 - (i + 1))) * 2);
-			memcpy(&ConfigFile[i + 1], L"rdpwrap.ini", strlen("rdpwrap.ini") * 2);
-			break;
-		}
-	}
 
 	Log = new char[1024];
 	wsprintfA(Log, "Configuration file: %S\r\n", ConfigFile);
@@ -540,29 +559,7 @@ void Hook()
 		return;
 	}
 
-	INI_VAR_STRING LogFileVar;
-
-	if(!(IniFile->GetVariableInSection("Main", "LogFile", &LogFileVar)))
-	{
-		GetModuleFileName(GetCurrentModule(), LogFile, 255);
-		for(DWORD i = wcslen(LogFile); i > 0; i--)
-		{
-			if(LogFile[i] == '\\')
-			{
-				memset(&LogFile[i+1], 0x00, ((256-(i+1)))*2);
-				memcpy(&LogFile[i+1], L"rdpwrap.txt", strlen("rdpwrap.txt")*2);
-				break;
-			}
-		}
-	}
-	else
-	{
-		// TODO: Change it before add UNICODE in IniFile
-		wchar_t wcLogFile[256];
-		memset(wcLogFile, 0x00, 256);
-		mbstowcs(wcLogFile, LogFileVar.Value, 255);
-		wcscpy(LogFile, wcLogFile);
-	}
+	// Main/LogFile is intentionally ignored: privileged logs stay beside the DLL.
 
 	SIZE_T bw;
 	WORD Ver = 0;

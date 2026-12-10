@@ -20,6 +20,7 @@ limitations under the License.
 #include "IniFile.h"
 
 INI_FILE::INI_FILE(wchar_t *FilePath)
+	: FileSize(0), FileRaw(NULL), FileStringsCount(0), FileStringsMap(NULL), IniData()
 {
 	DWORD Status = 0;
 	DWORD NumberOfBytesRead = 0;
@@ -33,17 +34,22 @@ INI_FILE::INI_FILE(wchar_t *FilePath)
 	}
 
 	FileSize = GetFileSize(hFile, NULL);
-	if (FileSize == INVALID_FILE_SIZE)
+	if (FileSize == INVALID_FILE_SIZE || FileSize > 16 * 1024 * 1024)
 	{
+		CloseHandle(hFile);
 		return;
 	}
 
-	FileRaw = new char[FileSize];
+	FileRaw = new char[FileSize + 1]();
 	Status = ReadFile(hFile, FileRaw, FileSize, &NumberOfBytesRead, NULL);
-	if (!Status)
+	CloseHandle(hFile);
+	if (!Status || NumberOfBytesRead != FileSize)
 	{
 		return;
 	}
+	// Embedded NULs must not turn a long or malformed line into a shorter one.
+	for (DWORD i = 0; i < FileSize; i++)
+		if (FileRaw[i] == '\0') return;
 
 	CreateStringsMap();
 	Parse();
@@ -58,7 +64,7 @@ INI_FILE::~INI_FILE()
 	}
 	delete[] IniData.Section;
 	delete[] FileStringsMap;
-	delete FileRaw;
+	delete[] FileRaw;
 }
 
 bool INI_FILE::CreateStringsMap()
@@ -67,21 +73,27 @@ bool INI_FILE::CreateStringsMap()
 
 	for (DWORD i = 0; i < FileSize; i++)
 	{
-		if (FileRaw[i] == '\r' && FileRaw[i + 1] == '\n') StringsCount++;
+		if (FileRaw[i] == '\r' || FileRaw[i] == '\n')
+		{
+			if (FileRaw[i] == '\r' && i + 1 < FileSize && FileRaw[i + 1] == '\n') i++;
+			StringsCount++;
+		}
 	}
 
 	FileStringsCount = StringsCount;
 
 	FileStringsMap = new DWORD[StringsCount];
-	FileStringsMap[0] = 0;
+	FileStringsMap[0] = (FileSize >= 3 && (BYTE)FileRaw[0] == 0xEF &&
+		(BYTE)FileRaw[1] == 0xBB && (BYTE)FileRaw[2] == 0xBF) ? 3 : 0;
 
 	StringsCount = 1;
 
 	for (DWORD i = 0; i < FileSize; i++)
 	{
-		if (FileRaw[i] == '\r' && FileRaw[i + 1] == '\n')
+		if (FileRaw[i] == '\r' || FileRaw[i] == '\n')
 		{
-			FileStringsMap[StringsCount] = i + 2;
+			if (FileRaw[i] == '\r' && i + 1 < FileSize && FileRaw[i + 1] == '\n') i++;
+			FileStringsMap[StringsCount] = i + 1;
 			StringsCount++;
 		}
 	}
@@ -91,61 +103,28 @@ bool INI_FILE::CreateStringsMap()
 
 int INI_FILE::StrTrim(char* Str)
 {
-	int i = 0, j;
-	while ((Str[i] == ' ') || (Str[i] == '\t'))
-	{
-		i++;
-	}
-	if (i>0)
-	{
-		for (j = 0; j < strlen(Str); j++)
-		{
-			Str[j] = Str[j + i];
-		}
-		Str[j] = '\0';
-	}
-
-	i = strlen(Str) - 1;
-	while ((Str[i] == ' ') || (Str[i] == '\t'))
-	{
-		i--;
-	}
-	if (i < (strlen(Str) - 1))
-	{
-		Str[i + 1] = '\0';
-	}
+	size_t start = 0, end = strlen(Str);
+	while (start < end && (Str[start] == ' ' || Str[start] == '\t')) start++;
+	while (end > start && (Str[end - 1] == ' ' || Str[end - 1] == '\t')) end--;
+	memmove(Str, Str + start, end - start);
+	Str[end - start] = '\0';
 	return 0;
 }
 
 DWORD INI_FILE::GetFileStringFromNum(DWORD StringNumber, char *RetString, DWORD Size)
 {
-	DWORD CurrentStringNum = 0;
-	DWORD EndStringPos = 0;
-	DWORD StringSize = 0;
-
-	if (StringNumber > FileStringsCount) return 0;
-
-	for (DWORD i = FileStringsMap[StringNumber]; i < FileSize; i++)
-	{
-		if (i == (FileSize - 1))
-		{
-			EndStringPos = FileSize;
-			break;
-		}
-		if (FileRaw[i] == '\r' && FileRaw[i + 1] == '\n')
-		{
-			EndStringPos = i;
-			break;
-		}
-	}
-
-	StringSize = EndStringPos - FileStringsMap[StringNumber];
-
-	if (Size < StringSize) return 0;
-
-	memset(RetString, 0x00, Size);
-	memcpy(RetString, &(FileRaw[FileStringsMap[StringNumber]]), StringSize);
-	return StringSize;
+	if (Size == 0) return MAXDWORD;
+	RetString[0] = '\0';
+	if (StringNumber >= FileStringsCount) return MAXDWORD;
+	DWORD start = FileStringsMap[StringNumber];
+	DWORD end = start;
+	while (end < FileSize && FileRaw[end] != '\r' && FileRaw[end] != '\n') end++;
+	DWORD length = end - start;
+	if (length >= Size) return MAXDWORD;
+	memcpy(RetString, FileRaw + start, length);
+	RetString[length] = '\0';
+	StrTrim(RetString);
+	return (DWORD)strlen(RetString);
 }
 
 bool INI_FILE::IsVariable(char *Str, DWORD StrSize)
@@ -169,22 +148,24 @@ bool INI_FILE::FillVariable(INI_SECTION_VARIABLE *Variable, char *Str, DWORD Str
 		if (Str[i] == '"' || Str[i] == '\'') Quotes = !Quotes;
 		if (Str[i] == '=' && !Quotes)
 		{
+			DWORD valueSize = StrSize - i - 1;
+			if (i == 0 || i >= MAX_STRING_LEN || valueSize >= MAX_STRING_LEN) return false;
 			memset(Variable->VariableName, 0, MAX_STRING_LEN);
 			memset(Variable->VariableValue, 0, MAX_STRING_LEN);
 			memcpy(Variable->VariableName, Str, i);
-			memcpy(Variable->VariableValue, &(Str[i + 1]), StrSize - (i - 1));
+			memcpy(Variable->VariableValue, &(Str[i + 1]), valueSize);
 			StrTrim(Variable->VariableName);
 			StrTrim(Variable->VariableValue);
-			break;
+			return Variable->VariableName[0] != '\0';
 		}
 	}
-	return true;
+	return false;
 }
 
 bool INI_FILE::Parse()
 {
 	DWORD CurrentStringNum = 0;
-	char CurrentString[512];
+	char CurrentString[512] = {};
 	DWORD CurrentStringSize = 0;
 
 	DWORD SectionsCount = 0;
@@ -193,18 +174,23 @@ bool INI_FILE::Parse()
 	DWORD CurrentSectionNum = -1;
 	DWORD CurrentVariableNum = -1;
 
-	// Calculate sections count
+	// Validate every line before allocating or exposing any parsed section.
+	bool HasSection = false;
 	for (DWORD CurrentStringNum = 0; CurrentStringNum < FileStringsCount; CurrentStringNum++)
 	{
 		CurrentStringSize = GetFileStringFromNum(CurrentStringNum, CurrentString, 512);
-
-		if (CurrentString[0] == ';') continue; // It's a comment
-
-		if (CurrentString[0] == '[' && CurrentString[CurrentStringSize - 1] == ']')	// It's section declaration
+		if (CurrentStringSize == MAXDWORD) return false;
+		if (CurrentStringSize == 0 || CurrentString[0] == ';' || CurrentString[0] == '#') continue;
+		if (CurrentString[0] == '[')
 		{
+			if (CurrentStringSize < 3 || CurrentString[CurrentStringSize - 1] != ']' ||
+				CurrentStringSize - 2 >= MAX_STRING_LEN) return false;
+			HasSection = true;
 			SectionsCount++;
 			continue;
 		}
+		INI_SECTION_VARIABLE CheckVariable = {};
+		if (!HasSection || !FillVariable(&CheckVariable, CurrentString, CurrentStringSize)) return false;
 	}
 
 	DWORD *SectionVariableCount = new DWORD[SectionsCount];
@@ -214,7 +200,7 @@ bool INI_FILE::Parse()
 	{
 		CurrentStringSize = GetFileStringFromNum(CurrentStringNum, CurrentString, 512);
 
-		if (CurrentString[0] == ';') continue; // It's a comment
+		if (CurrentStringSize == 0 || CurrentString[0] == ';' || CurrentString[0] == '#') continue;
 
 
 		if (CurrentString[0] == '[' && CurrentString[CurrentStringSize - 1] == ']')	// It's section declaration
@@ -232,7 +218,7 @@ bool INI_FILE::Parse()
 
 	IniData.SectionCount = SectionsCount;
 	IniData.Section = new INI_SECTION[SectionsCount];
-	memset(IniData.Section, 0x00, sizeof(PINI_SECTION)*SectionsCount);
+	memset(IniData.Section, 0x00, sizeof(INI_SECTION)*SectionsCount);
 
 	for (DWORD i = 0; i < SectionsCount; i++)
 	{
@@ -250,7 +236,7 @@ bool INI_FILE::Parse()
 	{
 		CurrentStringSize = GetFileStringFromNum(CurrentStringNum, CurrentString, 512);
 
-		if (CurrentString[0] == ';') // It's a comment
+		if (CurrentStringSize == 0 || CurrentString[0] == ';' || CurrentString[0] == '#')
 		{
 			continue;
 		}
@@ -384,57 +370,20 @@ bool INI_FILE::GetVariableInSection(char *SectionName, char *VariableName, INI_V
 	if (!Status)	return Status;
 
 	DWORD ValueLen = strlen(Variable.VariableValue);
-	if ((ValueLen % 2) != 0) return false;
-
-	// for security reasons not more than 16 bytes
-	if (ValueLen > 32) ValueLen = 32;  // 32 hex digits
+	// At most 16 bytes; reject malformed input instead of silently truncating it.
+	if (ValueLen == 0 || (ValueLen % 2) != 0 || ValueLen > 32) return false;
 
 	memset(RetVariable, 0x00, sizeof(*RetVariable));
 	memcpy(RetVariable->Name, Variable.VariableName, strlen(Variable.VariableName));
 
-	for (DWORD i = 0; i <= ValueLen; i++)
+	for (DWORD i = 0; i < ValueLen; i++)
 	{
-		if ((i % 2) != 0) continue;
-
-		switch (Variable.VariableValue[i])
-		{
-		case '0': break;
-		case '1': RetVariable->Value[(i / 2)] += (1 << 4); break;
-		case '2': RetVariable->Value[(i / 2)] += (2 << 4); break;
-		case '3': RetVariable->Value[(i / 2)] += (3 << 4); break;
-		case '4': RetVariable->Value[(i / 2)] += (4 << 4); break;
-		case '5': RetVariable->Value[(i / 2)] += (5 << 4); break;
-		case '6': RetVariable->Value[(i / 2)] += (6 << 4); break;
-		case '7': RetVariable->Value[(i / 2)] += (7 << 4); break;
-		case '8': RetVariable->Value[(i / 2)] += (8 << 4); break;
-		case '9': RetVariable->Value[(i / 2)] += (9 << 4); break;
-		case 'A': RetVariable->Value[(i / 2)] += (10 << 4); break;
-		case 'B': RetVariable->Value[(i / 2)] += (11 << 4); break;
-		case 'C': RetVariable->Value[(i / 2)] += (12 << 4); break;
-		case 'D': RetVariable->Value[(i / 2)] += (13 << 4); break;
-		case 'E': RetVariable->Value[(i / 2)] += (14 << 4); break;
-		case 'F': RetVariable->Value[(i / 2)] += (15 << 4); break;
-		}
-
-		switch (Variable.VariableValue[i + 1])
-		{
-		case '0': break;
-		case '1': RetVariable->Value[(i / 2)] += 1; break;
-		case '2': RetVariable->Value[(i / 2)] += 2; break;
-		case '3': RetVariable->Value[(i / 2)] += 3; break;
-		case '4': RetVariable->Value[(i / 2)] += 4; break;
-		case '5': RetVariable->Value[(i / 2)] += 5; break;
-		case '6': RetVariable->Value[(i / 2)] += 6; break;
-		case '7': RetVariable->Value[(i / 2)] += 7; break;
-		case '8': RetVariable->Value[(i / 2)] += 8; break;
-		case '9': RetVariable->Value[(i / 2)] += 9; break;
-		case 'A': RetVariable->Value[(i / 2)] += 10; break;
-		case 'B': RetVariable->Value[(i / 2)] += 11; break;
-		case 'C': RetVariable->Value[(i / 2)] += 12; break;
-		case 'D': RetVariable->Value[(i / 2)] += 13; break;
-		case 'E': RetVariable->Value[(i / 2)] += 14; break;
-		case 'F': RetVariable->Value[(i / 2)] += 15; break;
-		}
+		char ch = Variable.VariableValue[i];
+		int digit = ch >= '0' && ch <= '9' ? ch - '0' :
+			ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 :
+			ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : -1;
+		if (digit < 0) return false;
+		RetVariable->Value[i / 2] |= (char)(digit << ((i % 2 == 0) ? 4 : 0));
 	}
 	RetVariable->ArraySize = ValueLen / 2;
 	return true;

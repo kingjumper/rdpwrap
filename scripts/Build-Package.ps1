@@ -6,6 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'Update-RDPWrapper.ps1')
 & python (Join-Path $root 'tools\build_ini.py') --check
 if ($LASTEXITCODE -ne 0) { throw 'El INI no supera la validacion reproducible. No se genero un paquete.' }
 $iniPath = Join-Path $root 'rdpwrap.ini'
@@ -15,7 +16,14 @@ $section = [regex]::Match($ini, $sectionPattern)
 if (-not $section.Success -or $section.Groups[1].Value -notmatch '(?m)^\s*\w+\.x64\s*=') {
     throw "No se encontro soporte x64 para $TermsrvVersion en rdpwrap.ini."
 }
-$hash = (Get-FileHash -LiteralPath $iniPath -Algorithm SHA256).Hash
+$sourceBytes = [IO.File]::ReadAllBytes($iniPath)
+$catalog = [IO.File]::ReadAllText((Join-Path $root 'catalog.json')) | ConvertFrom-Json
+Assert-RdpCatalogEnvelope $catalog
+$sourceHash = Get-RdpSha256 -Bytes $sourceBytes
+if ($sourceHash -ne $catalog.ini_sha256) { throw 'El INI no coincide con el hash del catalogo.' }
+Assert-RdpIniSafety -Bytes $sourceBytes
+$deliveredBytes = ConvertTo-RdpLegacyIniBytes -Bytes $sourceBytes
+$hash = Get-RdpSha256 -Bytes $deliveredBytes
 $prefix = "RDPWrapper-$TermsrvVersion-$Architecture-" + $hash.Substring(0,12)
 $dist = Join-Path $root 'dist'
 $folder = Join-Path $dist $prefix
@@ -28,7 +36,7 @@ $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Actualizar-RDPWrapp
 $scriptText = $template.Replace('__TERMSRV_VERSION__', $TermsrvVersion).Replace('__INI_SHA256__', $hash).Replace('__TERMSRV_SHA256__', '')
 $worker = Join-Path $folder 'Actualizar-RDPWrapper.ps1'
 [IO.File]::WriteAllText($worker, $scriptText, [Text.UTF8Encoding]::new($false))
-Copy-Item -LiteralPath $iniPath -Destination (Join-Path $folder 'rdpwrap.ini')
+[IO.File]::WriteAllBytes((Join-Path $folder 'rdpwrap.ini'), $deliveredBytes)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'EJECUTAR-COMO-ADMIN.cmd') -Destination $folder
 $metadataPath = Join-Path $root ("patches\$TermsrvVersion-$Architecture.json")
 $status = 'upstream-unverified'
@@ -43,7 +51,7 @@ if (Test-Path -LiteralPath $metadataPath) {
     $source = $metadata.source
 }
 @{
-    termsrv_version = $TermsrvVersion; architecture = $Architecture; ini_sha256 = $hash
+    termsrv_version = $TermsrvVersion; architecture = $Architecture; ini_sha256 = $hash; source_ini_sha256 = $sourceHash
     status = $status; tested = $tested; source = $source
     built_utc = [DateTime]::UtcNow.ToString('o')
 } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $folder 'package.json') -Encoding UTF8

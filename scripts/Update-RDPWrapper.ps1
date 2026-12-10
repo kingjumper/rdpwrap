@@ -18,6 +18,14 @@ function Get-RdpSha256([byte[]]$Bytes) {
     finally { $hasher.Dispose() }
 }
 
+function ConvertTo-RdpLegacyIniBytes([byte[]]$Bytes) {
+    # Normalize only AFTER authenticating the source bytes. Older wrappers require CRLF.
+    $utf8 = New-Object Text.UTF8Encoding($false,$true)
+    $text = $utf8.GetString($Bytes).TrimStart([char]0xFEFF)
+    $text = $text.Replace("`r`n","`n").Replace("`r","`n").Replace("`n","`r`n")
+    return ,$utf8.GetBytes($text)
+}
+
 function Get-RdpPeMachine([string]$Path) {
     $reader = New-Object IO.BinaryReader([IO.File]::OpenRead($Path))
     try {
@@ -131,6 +139,49 @@ function Assert-RdpCatalogEnvelope($Catalog) {
     }
 }
 
+function Assert-RdpIniSafety([byte[]]$Bytes) {
+    # An INI controls privileged memory patches: the hash is not a substitute for bounds checks.
+    $utf8 = New-Object Text.UTF8Encoding($false,$true)
+    $text = $utf8.GetString($Bytes).TrimStart([char]0xFEFF)
+    if ($text -match '[\x00-\x08\x0B\x0C\x0E-\x1F]') { throw 'El INI contiene bytes de control no permitidos.' }
+    $sections = @{}
+    $current = $null
+    foreach ($line in (($text -replace "`r`n", "`n" -replace "`r", "`n") -split "`n")) {
+        if ($utf8.GetByteCount($line) -gt 510) { throw 'El INI contiene una linea demasiado larga para el parser Wrapper.' }
+        $clean = $line.Trim([char]32,[char]9)
+        if (-not $clean) { continue }
+        # Legacy binaries recognize comments only when ';' is the first physical byte.
+        if ($clean.StartsWith(';') -or $clean.StartsWith('#')) {
+            if (-not $line.StartsWith(';')) { throw 'El INI contiene un comentario ambiguo para el parser Wrapper heredado.' }
+            continue
+        }
+        if ($clean -match '^\[([^\]]+)\]$') {
+            if ($clean -cne $line) { throw 'Los encabezados INI no pueden tener espacios exteriores con el parser Wrapper heredado.' }
+            $name = $Matches[1]
+            if ($utf8.GetByteCount($name) -gt 254 -or $sections.ContainsKey($name)) { throw 'El INI contiene una seccion demasiado larga o duplicada.' }
+            $current = $name
+            $sections[$name] = @{}
+            continue
+        }
+        $equal = $line.IndexOf('=')
+        if ($null -eq $current -or $equal -lt 1) { throw 'El INI contiene una linea fuera de una seccion o sin clave=valor.' }
+        $rawName = $line.Substring(0,$equal)
+        $rawValue = $line.Substring($equal+1)
+        $name = $rawName.Trim([char]32,[char]9)
+        $value = $rawValue.Trim([char]32,[char]9)
+        # The inherited C++ parser copies raw fields before trimming, including two trailing bytes.
+        if (-not $name -or $utf8.GetByteCount($rawName) -gt 254 -or $utf8.GetByteCount($rawValue) -gt 253) {
+            throw 'El INI contiene un nombre o valor demasiado largo para el parser Wrapper.'
+        }
+        if ($sections[$current].ContainsKey($name)) { throw 'El INI contiene una clave duplicada.' }
+        $sections[$current][$name] = $value
+        if ($current -ieq 'Main' -and $name -ieq 'LogFile' -and $value -notin @('rdpwrap.txt','\rdpwrap.txt')) {
+            throw 'LogFile solo permite rdpwrap.txt o \rdpwrap.txt. Se rechazan rutas remotas, device y destinos arbitrarios.'
+        }
+    }
+    if (-not $sections.ContainsKey('Main') -or -not $sections.ContainsKey('PatchCodes')) { throw 'El INI debe incluir Main y PatchCodes.' }
+}
+
 function Select-RdpCatalogEntry($Catalog, $Detection) {
     if ($Detection.Architecture -cne 'x64') { throw "Arquitectura $($Detection.Architecture) no soportada por este actualizador; solo x64. No se modificara el servicio." }
     Assert-RdpCatalogEnvelope $Catalog
@@ -148,6 +199,7 @@ function Assert-RdpUpdateData($Data, $Detection) {
     Assert-RdpCatalogEnvelope $Data.Catalog
     $hash = Get-RdpSha256 -Bytes $Data.IniBytes
     if ($hash -ne $Data.Catalog.ini_sha256) { throw 'El SHA-256 del INI no coincide con el catalogo. No se modificara el servicio.' }
+    Assert-RdpIniSafety -Bytes $Data.IniBytes
     $entry = Select-RdpCatalogEntry -Catalog $Data.Catalog -Detection $Detection
     $text = [Text.Encoding]::UTF8.GetString($Data.IniBytes)
     $pattern = '(?ms)^\[' + [regex]::Escape($Detection.TermsrvVersion) + '\]\s*\r?\n(.*?)(?=^\[|\z)'
@@ -217,19 +269,24 @@ function Invoke-RdpPreparedUpdate($Data, $Detection, $Entry) {
         throw 'La plantilla local del actualizador no tiene el formato esperado.'
     }
     if ($Detection.TermsrvSha256 -notmatch '^[0-9a-fA-F]{64}$') { throw 'Falta el hash de la DLL detectada.' }
-    $hash = Get-RdpSha256 -Bytes $Data.IniBytes
+    # Recheck source identity before conversion, then bind the worker to the delivered bytes.
+    $sourceHash = Get-RdpSha256 -Bytes $Data.IniBytes
+    if ($sourceHash -ne $Data.Catalog.ini_sha256) { throw 'El INI cambio antes de preparar el paquete.' }
+    Assert-RdpIniSafety -Bytes $Data.IniBytes
+    $deliveredBytes = ConvertTo-RdpLegacyIniBytes -Bytes $Data.IniBytes
+    $hash = Get-RdpSha256 -Bytes $deliveredBytes
     $workerText = $template.Replace('__TERMSRV_VERSION__',$Detection.TermsrvVersion).Replace('__INI_SHA256__',$hash).Replace('__TERMSRV_SHA256__',$Detection.TermsrvSha256)
     $tokens = $null
     $errors = $null
     [Management.Automation.Language.Parser]::ParseInput($workerText,[ref]$tokens,[ref]$errors) | Out-Null
     if ($errors.Count) { throw 'La plantilla local no supera la comprobacion de sintaxis.' }
     $folder = New-RdpProtectedDirectory -Prefix 'RDPWrapper-AutoPackage-'
-    [IO.File]::WriteAllBytes((Join-Path $folder 'rdpwrap.ini'),$Data.IniBytes)
+    [IO.File]::WriteAllBytes((Join-Path $folder 'rdpwrap.ini'),$deliveredBytes)
     $worker = Join-Path $folder 'Actualizar-RDPWrapper.ps1'
     [IO.File]::WriteAllText($worker,$workerText,[Text.UTF8Encoding]::new($false))
     @{
         termsrv_version=$Detection.TermsrvVersion; architecture=$Detection.Architecture
-        ini_sha256=$hash; status=$Entry.status; tested=$Entry.tested
+        ini_sha256=$hash; source_ini_sha256=$sourceHash; status=$Entry.status; tested=$Entry.tested
         source=$Entry.source; origin=$Data.Origin; commit=$Data.Commit; termsrv_sha256=$Detection.TermsrvSha256
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $folder 'package.json') -Encoding UTF8
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -247,6 +304,7 @@ function Invoke-RdpAutoUpdate([switch]$DoApply, [switch]$DoGenerateMissing, [str
     # Validate the baseline bytes even when the requested version is absent.
     Assert-RdpCatalogEnvelope $data.Catalog
     if ((Get-RdpSha256 $data.IniBytes) -ne $data.Catalog.ini_sha256) { throw 'El SHA-256 del INI no coincide con el catalogo. No se modificara el servicio.' }
+    Assert-RdpIniSafety -Bytes $data.IniBytes
     $matches = @($data.Catalog.entries | Where-Object { $_.version -ceq $detection.TermsrvVersion -and $_.architecture -ceq $detection.Architecture })
     if ($matches.Count -eq 0 -and $DoApply -and $DoGenerateMissing) {
         Write-Host 'No hay entrada exacta. Se intentara generar un candidato usando simbolos para esta DLL.'

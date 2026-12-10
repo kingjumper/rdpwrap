@@ -70,7 +70,7 @@ try {
             $sourceHashes[$file.Name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         }
         $manifest = [ordered]@{
-            schema_version=1; implementation='stascorp-cpp-with-documented-build-portability-changes'
+            schema_version=1; implementation='stascorp-cpp-with-documented-build-and-safety-changes'
             upstream_commit='a5c64a43319e4e375b391ad42c41504bcb349b4a'; architecture=$arch
             toolchain=$toolInfo; reproducible_rebuild_verified=[bool]$VerifyReproducible
             runtime_rdp_tested=$false; source_sha256=$sourceHashes; binary=$binary

@@ -11,8 +11,15 @@ if ($LASTEXITCODE -ne 0) { throw 'OffsetFinder CMake configure failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'OffsetFinder build failed.' }
 if (-not $DebuggerDirectory) { $DebuggerDirectory = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Debuggers\x64' }
 foreach ($name in @('dbghelp.dll','symsrv.dll')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $DebuggerDirectory $name))) {
+    $debuggerDll = Join-Path $DebuggerDirectory $name
+    if (-not (Test-Path -LiteralPath $debuggerDll -PathType Leaf)) {
         throw "Missing SDK Debugging Tools x64/$name. Install the Windows SDK Debugging Tools component or pass -DebuggerDirectory. No ready generator package was produced."
+    }
+    $signature = Get-AuthenticodeSignature -LiteralPath $debuggerDll
+    if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid -or
+        -not $signature.SignerCertificate -or
+        $signature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
+        throw "SDK Debugging Tools x64/$name must have a valid Authenticode signature from Microsoft Corporation. No ready generator package was produced."
     }
 }
 [IO.Directory]::CreateDirectory($out) | Out-Null

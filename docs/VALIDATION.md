@@ -3,19 +3,20 @@
 ## Realizada localmente
 
 - 24 pruebas Python: combinacion del INI, conflictos, metadatos, catalogo y sincronizacion sin adopcion.
-- 16 casos de autodeteccion en Windows PowerShell 5.1.
+- 24 casos de autodeteccion, seguridad del INI y normalizacion CRLF en Windows PowerShell 5.1.
+- 13 pruebas nativas del lector INI: formatos, limites, rechazo de entradas invalidas y lectura del INI real, sin cargar la DLL Wrapper.
 - 16 casos de validacion de candidatos generados, incluida salida vacia con codigo de proceso cero.
 - 8 casos de cambio/restauracion con servicios y tareas simulados.
 - 5 casos del mantenimiento al arrancar, con registro/servicios simulados.
 - Encabezados PE, distincion AMD64/ARM64 y rechazo de archivo truncado.
 - Construccion de definiciones de tareas SYSTEM y carpetas con ACL protegida, sin registrar las tareas.
-- Comprobacion real de solo lectura del sistema: Windows 19045.7940, DLL 10.0.19041.7940 x64; seleccion de la entrada candidate.
+- Comprobacion de solo lectura de la seleccion exacta de una entrada candidata, sin publicar el inventario del equipo de prueba.
 - Compilacion x86/x64 de la DLL C++ con Zig 0.13.0 y comprobacion estatica de arquitectura/exports, sin cargarla.
 - Compilacion x64 del generador con Zig y las fuentes/dependencias fijadas, sin ejecutarlo.
 
 Las pruebas del actualizador no detuvieron servicios ni registraron tareas reales.
 
-## Verificada en GitHub Actions
+## Compilaciones anteriores verificadas en GitHub Actions
 
 - [Validate INI](https://github.com/kingjumper/rdpwrap/actions/runs/48468675572): ambos jobs correctos.
 - [Build source artifacts](https://github.com/kingjumper/rdpwrap/actions/runs/48468675620): compilacion MSVC x86/x64, doble reconstruccion con /Brepro y comprobacion de exports correctas.
@@ -31,8 +32,6 @@ para `10.0.19041.7940 x64`, aceptado por el validador y combinado con la base.
 La prueba solo uso una copia de la DLL y simbolos; no modifico servicios,
 tareas ni el INI instalado.
 
-DLL analizada: SHA-256
-`A2466AA5C35FEF32A9D918FA906049C12C6854C4FEA432874FACD54090962E52`.
 El candidato generado difiere del aporte comunitario en `LocalOnlyOffset.x64`
 (`93311` frente a `93051`) y `SLInitOffset.x64` (`2A18C` frente a `29F1C`).
 No se sustituyo el aporte comunitario ni se declara equivalencia entre ambos.

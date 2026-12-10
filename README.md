@@ -87,6 +87,9 @@ Las comprobaciones estrictas de direcciones y arquitectura se aplican a los parc
 
 ## Procedencia
 
+Consulta [SECURITY.md](SECURITY.md) para los limites de confianza del actualizador,
+los datos que permanecen en el servidor y la informacion que no debe publicarse.
+
 - Programa e interfaz: [sebaxakerhtc/rdpwrap](https://github.com/sebaxakerhtc/rdpwrap), con su [licencia Apache-2.0](LICENSE).
 - DLL C++ original: [stascorp/rdpwrap](https://github.com/stascorp/rdpwrap); revision y cambios en `src-wrapper/SOURCE.json` y BUILDING.md.
 - Configuraciones: [sebaxakerhtc/rdpwrap.ini](https://github.com/sebaxakerhtc/rdpwrap.ini) y las fuentes indicadas en cada parche. Se conservan autoria y procedencia sin asignar una licencia nueva al material heredado.

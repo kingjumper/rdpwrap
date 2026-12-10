@@ -48,7 +48,7 @@ por byte. Los manifiestos distinguen la herramienta usada.
 
 La implementación compilada procede del núcleo C++ original; no se afirma que
 contenga cambios del binario modificado de sebaxakerhtc que no se hayan portado.
-Las modificaciones de portabilidad y la revisión original están descritas en
+Las modificaciones de portabilidad y seguridad y la revisión original están descritas en
 [`src-wrapper/SOURCE.md`](src-wrapper/SOURCE.md). El actualizador no reemplaza
 automáticamente la DLL instalada por estas compilaciones. **Todavía requieren
 una prueba de inicio de sesión RDP y multisesión en un entorno de prueba.**
@@ -62,7 +62,11 @@ una prueba de inicio de sesión RDP y multisesión en un entorno de prueba.**
 Requiere CMake 3.21+, VS 2022 C++, Git y el componente **Debugging Tools for
 Windows** del SDK, con `dbghelp.dll` y `symsrv.dll` x64. Se puede indicar otra
 carpeta de ese componente con `-DebuggerDirectory`. No sustituirla por las DLL
-de System32: su disponibilidad de símbolos puede ser diferente.
+de System32: su disponibilidad de símbolos puede ser diferente. Antes de
+empaquetarlas, el script exige que ambas DLL tengan una firma Authenticode
+`Valid` y que la organización del certificado firmante sea
+`Microsoft Corporation`; la cadena de confianza debe ser verificable en el equipo de
+compilación. El script no instala certificados ni carga esas DLL.
 
 La fuente de OffsetFinder, Zydis y sus dependencias está fijada a revisiones
 concretas. La compilación descarga esas fuentes, no ejecutables de terceros.

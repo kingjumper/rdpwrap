@@ -47,6 +47,61 @@ Expect-Error { Assert-RdpUpdateData $script:Data $script:Detection } '*SHA-256*n
 $script:Data.IniBytes = $script:Bytes
 Pass 'Tampered INI hash rejected'
 
+# Reject unsafe configuration content even when its publisher can update the catalog hash.
+Assert-RdpIniSafety $script:Bytes
+Assert-RdpIniSafety ([IO.File]::ReadAllBytes((Join-Path $root 'rdpwrap.ini')))
+Pass 'Maintained INI and ordinary fixture pass safety checks'
+foreach ($log in @('rdpwrap.txt','\rdpwrap.txt')) {
+    Assert-RdpIniSafety ([Text.Encoding]::UTF8.GetBytes($iniText.Replace('Updated=2026-12-09',"LogFile=$log")))
+}
+foreach ($log in @('\\example.invalid\share\log.txt','\\?\C:\log.txt','https://example.invalid/log','C:\Windows\arbitrary.txt','..\log.txt')) {
+    $unsafe = [Text.Encoding]::UTF8.GetBytes($iniText.Replace('Updated=2026-12-09',"LogFile=$log"))
+    Expect-Error { Assert-RdpIniSafety $unsafe } 'LogFile solo permite*'
+}
+Pass 'Remote and arbitrary log paths are rejected; fixed local names remain accepted'
+$unsafeData = [pscustomobject]@{
+    IniBytes=$unsafe
+    Catalog=[pscustomobject]@{schema_version=1;ini_file='rdpwrap.ini';ini_sha256=(Get-RdpSha256 $unsafe);entries=@($entry)}
+}
+Expect-Error { Assert-RdpUpdateData $unsafeData $script:Detection } 'LogFile solo permite*'
+Pass 'Matching catalog hash does not bypass INI safety validation'
+foreach ($field in @((('N' * 255) + '=x'), ('Name=' + ('V' * 254)))) {
+    $unsafe = [Text.Encoding]::UTF8.GetBytes($iniText.Replace('Updated=2026-12-09',$field))
+    Expect-Error { Assert-RdpIniSafety $unsafe } '*demasiado largo*'
+}
+$unsafe = [Text.Encoding]::UTF8.GetBytes($iniText.Replace('[Main]',('[' + ('S' * 255) + ']')))
+Expect-Error { Assert-RdpIniSafety $unsafe } '*demasiado larga*'
+Pass 'Oversized section names and raw fields are rejected'
+$unsafe = [Text.Encoding]::UTF8.GetBytes($iniText.Replace('Updated=2026-12-09',"Updated=2026-12-09`nUpdated=2026-12-10"))
+Expect-Error { Assert-RdpIniSafety $unsafe } '*clave duplicada*'
+$unsafe = [Text.Encoding]::UTF8.GetBytes($iniText + [char]0)
+Expect-Error { Assert-RdpIniSafety $unsafe } '*bytes de control*'
+Pass 'Duplicate keys and embedded controls are rejected'
+
+foreach ($prefix in @("#comment=value`r`n", " ;comment=value`r`n")) {
+    $unsafe = [Text.Encoding]::UTF8.GetBytes($prefix + $iniText)
+    Expect-Error { Assert-RdpIniSafety $unsafe } '*comentario ambiguo*'
+}
+$unsafe = [Text.Encoding]::UTF8.GetBytes($iniText.Replace('[Main]',' [Main] '))
+Expect-Error { Assert-RdpIniSafety $unsafe } '*encabezados*espacios exteriores*'
+Pass 'Legacy parser ambiguities are rejected before deployment'
+
+$lfText = $iniText.Replace("`r`n","`n")
+$lfBytes = [Text.Encoding]::UTF8.GetBytes($lfText)
+$sourceHash = Get-RdpSha256 $lfBytes
+$delivered = ConvertTo-RdpLegacyIniBytes $lfBytes
+Assert ($delivered -is [byte[]]) 'Conversion must return one byte array'
+Assert ([Text.Encoding]::UTF8.GetString($delivered) -ceq $iniText) 'Legacy bytes retain content with CRLF'
+Assert ((Get-RdpSha256 $lfBytes) -eq $sourceHash) 'Source bytes must remain unchanged'
+Assert ((Get-RdpSha256 $delivered) -ne $sourceHash) 'Delivered bytes need their own hash'
+Pass 'LF conversion preserves source identity and gives delivered CRLF bytes a distinct hash'
+
+$mixed = [Text.Encoding]::UTF8.GetBytes(([string][char]0xFEFF + "[Main]`rUpdated=2026-12-09`n[PatchCodes]`r`nnop=90"))
+$normalized = ConvertTo-RdpLegacyIniBytes $mixed
+Assert ([Text.Encoding]::UTF8.GetString($normalized) -ceq "[Main]`r`nUpdated=2026-12-09`r`n[PatchCodes]`r`nnop=90") 'Mixed newlines normalize without a BOM'
+Assert ((Get-RdpSha256 (ConvertTo-RdpLegacyIniBytes $normalized)) -eq (Get-RdpSha256 $normalized)) 'Normalization is idempotent'
+Pass 'Mixed newlines and BOM normalize once without changing INI content'
+
 $script:Catalog.entries[0].tested = $true
 Expect-Error { Select-RdpCatalogEntry $script:Catalog $script:Detection } '*estado y la marca tested*'
 $script:Catalog.entries[0].tested = $false
